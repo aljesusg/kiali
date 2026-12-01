@@ -108,7 +108,7 @@ export const TroubleshootingListPage: React.FC = () => {
 
     if (subProblem && !problemHidden) {
       items.push({
-        title: showIgnored ? t('Restore finding') : t('Hide finding'),
+        title: showIgnored ? t('Unhide Finding') : t('Hide finding'),
         onClick: () =>
           dispatch(
             showIgnored
