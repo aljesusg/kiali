@@ -172,10 +172,9 @@ const columns: ResourceType<TroubleshootingListItem>[] = [
         <Td className={problemCellStyle} dataLabel={t('Problem')}>
           <strong title={subProblem ? issue.description : undefined}>{issue.problem}</strong>
           {subProblem ? (
-            <>
-              {' '}
+            <div>
               <FindingDetails subProblem={subProblem} />
-            </>
+            </div>
           ) : (
             issue.description && issue.description !== issue.problem && <div>{issue.description}</div>
           )}
