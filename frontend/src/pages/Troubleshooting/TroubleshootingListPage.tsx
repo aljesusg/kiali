@@ -82,9 +82,17 @@ export const TroubleshootingListPage: React.FC = () => {
 
     const items = showIgnored ? ignoredRows : toTroubleshootingListItems(findings.visible);
     const compare = troubleshootingSorts[sortParam];
+    const groupByProblem = ['category', 'ns', 'severity'].includes(sortParam);
     return [...runFilters(items, filters, activeFilters)].sort((a, b) => {
-      const result = direction === SortByDirection.asc ? compare(a, b) : compare(b, a);
-      return result || a.rowKey.localeCompare(b.rowKey);
+      const primaryOrder = direction === SortByDirection.asc ? compare(a, b) : compare(b, a);
+      if (primaryOrder !== 0) {
+        return primaryOrder;
+      }
+
+      const problemOrder = groupByProblem
+        ? a.issue.problem.localeCompare(b.issue.problem) || a.issue.id.localeCompare(b.issue.id)
+        : 0;
+      return problemOrder || a.rowKey.localeCompare(b.rowKey);
     });
   }, [activeFilters, direction, error, filters, findings, ignoredRows, showIgnored, sortParam]);
 
