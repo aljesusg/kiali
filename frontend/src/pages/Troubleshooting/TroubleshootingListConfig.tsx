@@ -48,7 +48,7 @@ export const troubleshootingSeverityLabels = (t: (key: string) => string = trans
   warning: t('Warning')
 });
 
-const findingCellStyle = kialiStyle({
+const problemCellStyle = kialiStyle({
   $nest: {
     '&&': { whiteSpace: 'normal', minWidth: '14rem' }
   }
@@ -80,22 +80,16 @@ const FindingResource = ({ item }: { item: TroubleshootingListItem }): React.JSX
   );
 };
 
-const FindingDetails = ({ item }: { item: TroubleshootingListItem }): React.JSX.Element | null => {
-  const { issue, subProblem } = item;
-  const impact = subProblem?.impact && !isRedundantSubProblemImpact(subProblem) ? subProblem.impact : undefined;
-  const checks = subProblem?.checks ?? [];
-
-  if (!issue.description && !impact && checks.length === 0 && !subProblem) {
-    return null;
-  }
+const FindingDetails = ({ subProblem }: { subProblem: TroubleshootingSubProblem }): React.JSX.Element => {
+  const impact = isRedundantSubProblemImpact(subProblem) ? undefined : subProblem.impact;
+  const checks = subProblem.checks ?? [];
 
   return (
     <Popover
       aria-label={t('Finding details')}
       bodyContent={
         <div>
-          {subProblem && <p>{subProblem.issue}</p>}
-          {issue.description && <p>{issue.description}</p>}
+          <p>{subProblem.issue}</p>
           {impact && <p>{impact}</p>}
           {checks.length > 0 && (
             <ul>
@@ -108,7 +102,7 @@ const FindingDetails = ({ item }: { item: TroubleshootingListItem }): React.JSX.
           )}
         </div>
       }
-      headerContent={issue.problem}
+      headerContent={t('Finding details')}
     >
       <Button data-test="troubleshooting-list-details" isInline variant="link">
         {t('Details')}
@@ -171,16 +165,21 @@ const columns: ResourceType<TroubleshootingListItem>[] = [
     title: 'Resource'
   },
   {
-    name: 'Finding',
-    param: 'finding',
-    renderer: item => (
-      <Td className={findingCellStyle} dataLabel={t('Finding')}>
-        <div>{item.subProblem?.issue ?? item.issue.problem}</div>
-        <FindingDetails item={item} />
-      </Td>
-    ),
+    name: 'Problem',
+    param: 'problem',
+    renderer: ({ issue, subProblem }: TroubleshootingListItem): React.JSX.Element => {
+      const summary = subProblem?.issue ?? issue.description;
+
+      return (
+        <Td className={problemCellStyle} dataLabel={t('Problem')}>
+          <strong title={subProblem ? issue.description : undefined}>{issue.problem}</strong>
+          {summary && summary !== issue.problem && <div>{summary}</div>}
+          {subProblem && <FindingDetails subProblem={subProblem} />}
+        </Td>
+      );
+    },
     sortable: true,
-    title: 'Finding',
+    title: 'Problem',
     width: 35
   }
 ];

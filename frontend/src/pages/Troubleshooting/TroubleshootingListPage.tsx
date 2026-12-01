@@ -49,7 +49,8 @@ export const TroubleshootingListPage: React.FC = () => {
   const params = new URLSearchParams(search);
   const showIgnored = params.get(URLParam.SHOW_IGNORED) === 'true';
   const requestedSort = params.get(URLParam.SORT) ?? '';
-  const sortParam = Object.hasOwn(troubleshootingSorts, requestedSort) ? requestedSort : 'severity';
+  const normalizedSort = requestedSort === 'finding' ? 'problem' : requestedSort;
+  const sortParam = Object.hasOwn(troubleshootingSorts, normalizedSort) ? normalizedSort : 'severity';
   const direction =
     params.get(URLParam.DIRECTION) === SortByDirection.desc ? SortByDirection.desc : SortByDirection.asc;
 

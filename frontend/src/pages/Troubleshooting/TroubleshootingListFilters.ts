@@ -80,5 +80,7 @@ export const troubleshootingSorts: Record<string, (a: TroubleshootingListItem, b
     },
     ns: (a, b) => (a.target?.namespace ?? '').localeCompare(b.target?.namespace ?? ''),
     resource: (a, b) => a.name.localeCompare(b.name),
-    finding: (a, b) => (a.subProblem?.issue ?? a.issue.problem).localeCompare(b.subProblem?.issue ?? b.issue.problem)
+    problem: (a, b) =>
+      a.issue.problem.localeCompare(b.issue.problem) ||
+      (a.subProblem?.issue ?? '').localeCompare(b.subProblem?.issue ?? '')
   };
