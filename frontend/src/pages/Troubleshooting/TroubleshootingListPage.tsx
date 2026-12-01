@@ -15,12 +15,22 @@ import { useKialiDispatch, useKialiSelector } from 'hooks/redux';
 import * as React from 'react';
 import { useLocation } from 'react-router';
 import { loadTroubleshootingScan } from 'services/AiTroubleshooting';
+import { kialiStyle } from 'styles/StyleUtils';
+import { PFSpacer } from 'styles/PfSpacer';
 import { useKialiTranslation } from 'utils/I18nUtils';
 import { writeHiddenSubProblemIds } from 'utils/TroubleshootingStorage';
 import { partitionTroubleshootingIssues } from './partitionTroubleshooting';
 import { TroubleshootingFixAction } from './TroubleshootingFixAction';
 import { toTroubleshootingListItems } from './TroubleshootingListConfig';
 import { troubleshootingListFilters, troubleshootingSorts } from './TroubleshootingListFilters';
+
+const listStyle = kialiStyle({
+  $nest: {
+    '& .pf-v6-c-table': { minWidth: '48rem' },
+    '& th .pf-v6-c-table__button-content': { gridTemplateColumns: 'max-content max-content' },
+    '& th .pf-v6-c-table__sort-indicator': { marginInlineStart: PFSpacer.xs }
+  }
+});
 
 export const TroubleshootingListPage: React.FC = () => {
   const { t } = useKialiTranslation();
@@ -161,6 +171,7 @@ export const TroubleshootingListPage: React.FC = () => {
       <RenderContent>
         <VirtualList
           actions={actions}
+          className={listStyle}
           emptyState={emptyState()}
           loaded={loaded}
           refreshInterval={loaded ? refreshInterval : RefreshIntervalManual}

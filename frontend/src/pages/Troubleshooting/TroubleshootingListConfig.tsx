@@ -138,7 +138,8 @@ const columns: ResourceType<TroubleshootingListItem>[] = [
     param: 'severity',
     renderer: renderSeverity,
     sortable: true,
-    title: 'Severity'
+    title: 'Severity',
+    width: 15
   },
   {
     name: 'Category',
@@ -147,14 +148,16 @@ const columns: ResourceType<TroubleshootingListItem>[] = [
       <Td dataLabel={t('Category')}>{troubleshootingCategoryLabels()[item.issue.category] ?? item.issue.category}</Td>
     ),
     sortable: true,
-    title: 'Category'
+    title: 'Category',
+    width: 15
   },
   {
     name: 'Namespace',
     param: 'ns',
     renderer: item => <Td dataLabel={t('Namespace')}>{item.target?.namespace ?? '—'}</Td>,
     sortable: true,
-    title: 'Namespace'
+    title: 'Namespace',
+    width: 15
   },
   {
     name: 'Resource',
@@ -178,7 +181,7 @@ const columns: ResourceType<TroubleshootingListItem>[] = [
     ),
     sortable: true,
     title: 'Finding',
-    width: 40
+    width: 35
   }
 ];
 
