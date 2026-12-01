@@ -1,13 +1,16 @@
 import { Button, Popover } from '@patternfly/react-core';
 import { Td } from '@patternfly/react-table';
+import { KialiLink } from 'components/Link/KialiLink';
 import { PFBadge, PFBadges } from 'components/Pf/PfBadges';
 import type { Resource, ResourceType } from 'components/VirtualList/Config';
 import { KialiIcon } from 'config/KialiIcon';
+import { homeCluster } from 'config/ServerConfig';
 import { useKialiSelector } from 'hooks/redux';
 import { kialiStyle } from 'styles/StyleUtils';
 import { PFSpacer } from 'styles/PfSpacer';
 import type { TroubleshootingIssue, TroubleshootingSubProblem } from 'types/Chatbot';
 import { t, t as translate } from 'utils/I18nUtils';
+import { getNamespaceDetailUrl } from 'utils/NamespaceUtils';
 import type { ParsedTroubleshootingTarget } from './partitionTroubleshooting';
 import { isRedundantSubProblemImpact, parseTroubleshootingTarget } from './partitionTroubleshooting';
 import { getTroubleshootingIssueLinks, getTroubleshootingResourceLink } from './troubleshootingResourceLink';
@@ -133,7 +136,7 @@ const columns: ResourceType<TroubleshootingListItem>[] = [
     renderer: renderSeverity,
     sortable: true,
     title: 'Severity',
-    width: 15
+    width: 10
   },
   {
     name: 'Category',
@@ -143,12 +146,25 @@ const columns: ResourceType<TroubleshootingListItem>[] = [
     ),
     sortable: true,
     title: 'Category',
-    width: 15
+    width: 10
   },
   {
     name: 'Namespace',
     param: 'ns',
-    renderer: item => <Td dataLabel={t('Namespace')}>{item.target?.namespace ?? '—'}</Td>,
+    renderer: item => (
+      <Td dataLabel={t('Namespace')}>
+        {item.target?.namespace ? (
+          <KialiLink
+            dataTest="troubleshooting-list-namespace-link"
+            to={getNamespaceDetailUrl({ cluster: homeCluster?.name, name: item.target.namespace })}
+          >
+            {item.target.namespace}
+          </KialiLink>
+        ) : (
+          '—'
+        )}
+      </Td>
+    ),
     sortable: true,
     title: 'Namespace',
     width: 15
@@ -183,7 +199,7 @@ const columns: ResourceType<TroubleshootingListItem>[] = [
     },
     sortable: true,
     title: 'Problem',
-    width: 35
+    width: 45
   }
 ];
 
