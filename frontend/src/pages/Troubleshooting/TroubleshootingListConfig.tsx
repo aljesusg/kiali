@@ -168,13 +168,17 @@ const columns: ResourceType<TroubleshootingListItem>[] = [
     name: 'Problem',
     param: 'problem',
     renderer: ({ issue, subProblem }: TroubleshootingListItem): React.JSX.Element => {
-      const summary = subProblem?.issue ?? issue.description;
-
       return (
         <Td className={problemCellStyle} dataLabel={t('Problem')}>
           <strong title={subProblem ? issue.description : undefined}>{issue.problem}</strong>
-          {summary && summary !== issue.problem && <div>{summary}</div>}
-          {subProblem && <FindingDetails subProblem={subProblem} />}
+          {subProblem ? (
+            <>
+              {' '}
+              <FindingDetails subProblem={subProblem} />
+            </>
+          ) : (
+            issue.description && issue.description !== issue.problem && <div>{issue.description}</div>
+          )}
         </Td>
       );
     },
