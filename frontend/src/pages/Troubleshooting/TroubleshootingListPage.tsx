@@ -120,7 +120,7 @@ export const TroubleshootingListPage: React.FC = () => {
 
     if (!showIgnored || problemHidden) {
       items.push({
-        title: showIgnored ? t('Restore problem') : t('Hide problem'),
+        title: showIgnored ? t('Unhide Problem') : t('Hide problem'),
         onClick: () =>
           dispatch(
             showIgnored
@@ -193,7 +193,7 @@ export const TroubleshootingListPage: React.FC = () => {
               data-test="troubleshooting-list-show-ignored"
               id="troubleshooting-list-show-ignored"
               isChecked={showIgnored}
-              label={t('Show ignored only ({{count}})', { count: ignoredRows.length })}
+              label={t('Show only Hidden ({{count}})', { count: ignoredRows.length })}
               onChange={(_event, checked) => {
                 if (checked) {
                   HistoryManager.setParam(URLParam.SHOW_IGNORED, 'true');
