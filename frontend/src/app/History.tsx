@@ -117,6 +117,7 @@ export enum URLParam {
   SHOW_WAYPOINT = 'waypoint',
   SHOW_ZTUNNEL = 'ztunnel',
   SORT = 'sort',
+  SHOW_IGNORED = 'showIgnored',
   TO = 'to',
   EXPERIMENTAL_FLAGS = 'xflags'
 }

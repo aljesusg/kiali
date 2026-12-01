@@ -20,6 +20,7 @@ import { WildcardRoute } from 'routes/WildcardRoute';
 import { NamespaceDetailsRoute } from 'routes/NamespaceDetailsRoute';
 import { AIDashboardPage } from 'pages/AIDashboard/AIDashboardPage';
 import { TroubleshootingPage } from 'pages/Troubleshooting/TroubleshootingPage';
+import { TroubleshootingListPage } from 'pages/Troubleshooting/TroubleshootingListPage';
 
 /**
  * Return array of objects that describe vertical menu
@@ -45,10 +46,15 @@ const navMenuItems: MenuItem[] = [
   },
   {
     id: 'troubleshooting',
-    separator: true,
     title: t('Troubleshooting'),
     to: `/${Paths.TROUBLESHOOTING}`,
     pathsActive: [new RegExp(`^/${Paths.TROUBLESHOOTING}(?:\\?.*)?$`)]
+  },
+  {
+    id: 'troubleshooting_list',
+    separator: true,
+    title: t('Troubleshooting List'),
+    to: `/${Paths.TROUBLESHOOTING_LIST}`
   },
   {
     id: 'namespaces',
@@ -102,6 +108,10 @@ const pathRoutes: RouteObject[] = [
   {
     path: `/${Paths.TROUBLESHOOTING}`,
     element: <TroubleshootingPage />
+  },
+  {
+    path: `/${Paths.TROUBLESHOOTING_LIST}`,
+    element: <TroubleshootingListPage />
   },
   {
     path: `/${Paths.OVERVIEW}`,

@@ -1,0 +1,185 @@
+import { Button, Popover } from '@patternfly/react-core';
+import { Td } from '@patternfly/react-table';
+import { PFBadge, PFBadges } from 'components/Pf/PfBadges';
+import type { Resource, ResourceType } from 'components/VirtualList/Config';
+import { KialiIcon } from 'config/KialiIcon';
+import { useKialiSelector } from 'hooks/redux';
+import { kialiStyle } from 'styles/StyleUtils';
+import { PFSpacer } from 'styles/PfSpacer';
+import type { TroubleshootingIssue, TroubleshootingSubProblem } from 'types/Chatbot';
+import { t, t as translate } from 'utils/I18nUtils';
+import type { ParsedTroubleshootingTarget } from './partitionTroubleshooting';
+import { isRedundantSubProblemImpact, parseTroubleshootingTarget } from './partitionTroubleshooting';
+import { getTroubleshootingIssueLinks, getTroubleshootingResourceLink } from './troubleshootingResourceLink';
+import { TroubleshootingLink } from './TroubleshootingLink';
+
+export type TroubleshootingListItem = {
+  issue: TroubleshootingIssue;
+  name: string;
+  rowKey: string;
+  subProblem?: TroubleshootingSubProblem;
+  target?: ParsedTroubleshootingTarget;
+};
+
+export const toTroubleshootingListItems = (issues: TroubleshootingIssue[]): TroubleshootingListItem[] =>
+  issues.flatMap(issue => {
+    if (issue.subProblems.length === 0) {
+      return [{ issue, name: '', rowKey: `troubleshooting-${issue.id}` }];
+    }
+
+    return issue.subProblems.map(subProblem => {
+      const target = parseTroubleshootingTarget(subProblem);
+      return { issue, name: target.name, rowKey: `troubleshooting-${issue.id}/${subProblem.id}`, subProblem, target };
+    });
+  });
+
+export const troubleshootingCategoryLabels = (t: (key: string) => string = translate): Record<string, string> => ({
+  connectivity: t('Connectivity'),
+  control_plane: t('Control plane'),
+  data_plane: t('Data plane'),
+  istio_objects: t('Istio Objects'),
+  observability_stack: t('Observability'),
+  security: t('Security'),
+  traffic: t('Traffic')
+});
+
+export const troubleshootingSeverityLabels = (t: (key: string) => string = translate): Record<string, string> => ({
+  critical: t('Critical'),
+  warning: t('Warning')
+});
+
+const findingCellStyle = kialiStyle({
+  $nest: {
+    '&&': { whiteSpace: 'normal', minWidth: '14rem' }
+  }
+});
+
+const resourceStyle = kialiStyle({ display: 'flex', alignItems: 'center', gap: PFSpacer.xs });
+
+const FindingResource = ({ item }: { item: TroubleshootingListItem }): React.JSX.Element => {
+  const duration = useKialiSelector(state => state.userSettings.duration);
+  const refresh = useKialiSelector(state => state.userSettings.refreshInterval);
+  const { issue, subProblem, target } = item;
+  const link =
+    subProblem && target
+      ? getTroubleshootingResourceLink(subProblem, target, { duration, refresh })
+      : getTroubleshootingIssueLinks(issue, { duration, refresh })[0];
+  const badge = target?.badgeKey ? PFBadges[target.badgeKey] : undefined;
+
+  return (
+    <span className={resourceStyle}>
+      {badge && <PFBadge badge={badge} size="sm" />}
+      {link ? (
+        <TroubleshootingLink dataTest={link.dataTest} to={link.to}>
+          {item.name || link.label}
+        </TroubleshootingLink>
+      ) : (
+        item.name || '—'
+      )}
+    </span>
+  );
+};
+
+const FindingDetails = ({ item }: { item: TroubleshootingListItem }): React.JSX.Element | null => {
+  const { issue, subProblem } = item;
+  const impact = subProblem?.impact && !isRedundantSubProblemImpact(subProblem) ? subProblem.impact : undefined;
+  const checks = subProblem?.checks ?? [];
+
+  if (!issue.description && !impact && checks.length === 0 && !subProblem) {
+    return null;
+  }
+
+  return (
+    <Popover
+      aria-label={t('Finding details')}
+      bodyContent={
+        <div>
+          {subProblem && <p>{subProblem.issue}</p>}
+          {issue.description && <p>{issue.description}</p>}
+          {impact && <p>{impact}</p>}
+          {checks.length > 0 && (
+            <ul>
+              {checks.map(check => (
+                <li key={`${check.code}-${check.path ?? ''}-${check.message}`}>
+                  {`[${check.code}] ${check.message}${check.path ? ` (${check.path})` : ''}`}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      }
+      headerContent={issue.problem}
+    >
+      <Button data-test="troubleshooting-list-details" isInline variant="link">
+        {t('Details')}
+      </Button>
+    </Popover>
+  );
+};
+
+const renderSeverity = (item: TroubleshootingListItem): React.JSX.Element => {
+  const severity = item.subProblem?.severity;
+  const label = troubleshootingSeverityLabels()[severity ?? ''] ?? severity ?? t('Unknown');
+
+  return (
+    <Td dataLabel={t('Severity')}>
+      <span className={resourceStyle}>
+        {severity === 'critical' && <KialiIcon.ExclamationCircle status="danger" />}
+        {severity === 'warning' && <KialiIcon.ExclamationTriangle status="warning" />}
+        {label}
+      </span>
+    </Td>
+  );
+};
+
+const columns: ResourceType<TroubleshootingListItem>[] = [
+  {
+    name: 'Severity',
+    param: 'severity',
+    renderer: renderSeverity,
+    sortable: true,
+    title: 'Severity'
+  },
+  {
+    name: 'Category',
+    param: 'category',
+    renderer: item => (
+      <Td dataLabel={t('Category')}>{troubleshootingCategoryLabels()[item.issue.category] ?? item.issue.category}</Td>
+    ),
+    sortable: true,
+    title: 'Category'
+  },
+  {
+    name: 'Namespace',
+    param: 'ns',
+    renderer: item => <Td dataLabel={t('Namespace')}>{item.target?.namespace ?? '—'}</Td>,
+    sortable: true,
+    title: 'Namespace'
+  },
+  {
+    name: 'Resource',
+    param: 'resource',
+    renderer: item => (
+      <Td dataLabel={t('Resource')}>
+        <FindingResource item={item} />
+      </Td>
+    ),
+    sortable: true,
+    title: 'Resource'
+  },
+  {
+    name: 'Finding',
+    param: 'finding',
+    renderer: item => (
+      <Td className={findingCellStyle} dataLabel={t('Finding')}>
+        <div>{item.subProblem?.issue ?? item.issue.problem}</div>
+        <FindingDetails item={item} />
+      </Td>
+    ),
+    sortable: true,
+    title: 'Finding',
+    width: 40
+  }
+];
+
+export const troubleshootingListResource: Resource = { columns, name: 'troubleshooting' };

@@ -8,6 +8,7 @@ export enum Paths {
   NAMESPACES = 'namespaces',
   TRACING = 'tracing',
   TROUBLESHOOTING = 'troubleshooting',
+  TROUBLESHOOTING_LIST = 'troubleshooting-list',
   MESH = 'mesh',
   SERVICES = 'services',
   SERVICEENTRIES = 'istio/serviceentries',

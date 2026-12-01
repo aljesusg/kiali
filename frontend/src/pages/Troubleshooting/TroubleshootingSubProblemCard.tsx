@@ -2,21 +2,20 @@ import { Button, Card, CardBody, CardHeader, CardTitle, Label, Tooltip } from '@
 import { EyeIcon, EyeSlashIcon } from '@patternfly/react-icons';
 import * as React from 'react';
 import { ChatAIActions } from 'actions/ChatAIActions';
-import { InteractAI } from 'components/Ai/InteractAI';
 import { PFBadge, PFBadges } from 'components/Pf/PfBadges';
 import { KialiIcon } from 'config/KialiIcon';
-import { useAIInteraction } from 'hooks/aiInteraction';
 import { useKialiDispatch, useKialiSelector } from 'hooks/redux';
 import { kialiStyle } from 'styles/StyleUtils';
 import { PFSpacer } from 'styles/PfSpacer';
 import { PFFontSize, PFFontWeight } from 'styles/PfTypography';
-import type { TroubleshootingSubProblem, TroubleshootingSuggestedAction } from 'types/Chatbot';
+import type { TroubleshootingSubProblem } from 'types/Chatbot';
 import { t } from 'utils/I18nUtils';
 import {
   cleanSubProblemIssueText,
   isRedundantSubProblemImpact,
   parseTroubleshootingTarget
 } from './partitionTroubleshooting';
+import { TroubleshootingFixAction } from './TroubleshootingFixAction';
 import { TroubleshootingLink } from './TroubleshootingLink';
 import { getTroubleshootingResourceLink } from './troubleshootingResourceLink';
 
@@ -92,16 +91,8 @@ const severityIcon = (severity?: string): React.ReactNode => {
   }
 };
 
-const analysisQuery = (subProblem: TroubleshootingSubProblem, prompt: string): string => {
-  const context = `Context: User is troubleshooting ${subProblem.target}. Issue: ${subProblem.issue}. Impact: ${subProblem.impact}.`;
-  return `${context}\n\n${prompt}`;
-};
-
 export const TroubleshootingSubProblemCard: React.FC<{ subProblem: TroubleshootingSubProblem }> = ({ subProblem }) => {
   const dispatch = useKialiDispatch();
-  const { canSendPrompt, chatAllowed, chatEnabled } = useAIInteraction();
-  const actions = subProblem.suggestedActions ?? [];
-  const suggestedPrompt = subProblem.suggestedPrompt;
   const impact = subProblem.impact;
 
   const duration = useKialiSelector(state => state.userSettings?.duration);
@@ -126,17 +117,6 @@ export const TroubleshootingSubProblemCard: React.FC<{ subProblem: Troubleshooti
   const issueWasTruncated = cleanIssue.includes('...') && !subProblem.issue.includes('...');
   const showImpact = Boolean(impact && !isRedundantSubProblemImpact(subProblem));
 
-  const analyzePrompt = (action: TroubleshootingSuggestedAction): string => action.prompt || suggestedPrompt || '';
-
-  const primaryAnalyze =
-    actions.find(action => action.type === 'Analyze' || action.type === 'Question') ??
-    // Backend may omit Analyze actions when chat is disallowed; still show a disabled Fix control from suggestedPrompt.
-    (suggestedPrompt ? { description: t('Fix it with AI'), prompt: suggestedPrompt, type: 'Analyze' } : undefined);
-
-  const showFixOption = Boolean(primaryAnalyze);
-  const fixPrompt = primaryAnalyze ? analysisQuery(subProblem, analyzePrompt(primaryAnalyze)) : '';
-  const canFix = showFixOption && canSendPrompt(fixPrompt);
-
   const badgeType = parsedTarget.badgeKey ? PFBadges[parsedTarget.badgeKey] : undefined;
   const showNamespaceBadge = Boolean(parsedTarget.namespace && parsedTarget.badgeKey !== 'Namespace');
   const showBody = Boolean(showImpact || checks.length > 0);
@@ -151,16 +131,7 @@ export const TroubleshootingSubProblemCard: React.FC<{ subProblem: Troubleshooti
         actions={{
           actions: (
             <div className={headerActionsStyle}>
-              <InteractAI
-                dataTest="ai-troubleshooting-fix-with-ai"
-                description={subProblem.target}
-                disabled={!canFix}
-                mode="troubleshoot"
-                problem={`[${subProblem.id}] ${subProblem.issue}`}
-                prompt={fixPrompt}
-                tooltip={chatAllowed ? t('Fix it with AI') : t('Chatbot is not allowed for this user')}
-                visible={chatEnabled && showFixOption}
-              />
+              <TroubleshootingFixAction dataTest="ai-troubleshooting-fix-with-ai" subProblem={subProblem} />
               <Tooltip content={hideLabel}>
                 <Button
                   aria-label={hideLabel}

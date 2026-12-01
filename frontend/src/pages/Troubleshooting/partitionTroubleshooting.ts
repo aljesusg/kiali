@@ -273,7 +273,7 @@ export const troubleshootingDetectedTitle = (summary: TroubleshootingListSummary
 export const hiddenProblemsTitle = (summary: TroubleshootingListSummary): string =>
   `${t('Hidden problems')}: ${troubleshootingDetail(summary)}`;
 
-const matchesSubProblemSearch = (
+export const matchesSubProblemSearch = (
   issue: TroubleshootingIssue,
   subProblem: TroubleshootingSubProblem,
   query: string
