@@ -339,9 +339,10 @@ export class StatefulFiltersComponent extends React.Component<StatefulFiltersPro
   filterValueSelected = (valueId?: string | number): void => {
     const { currentFilterType } = this.state;
     const filterValue = currentFilterType.filterValues.find(filter => filter.id === valueId);
+    const value = currentFilterType.useOptionIds ? filterValue?.id : filterValue?.title;
 
-    if (filterValue && !this.isActive(currentFilterType, filterValue.title)) {
-      this.filterAdded(currentFilterType, filterValue.title);
+    if (value !== undefined && !this.isActive(currentFilterType, value)) {
+      this.filterAdded(currentFilterType, value);
     }
 
     setTimeout(() => this.setState({ isFilterValueOpen: false }));
@@ -526,7 +527,10 @@ export class StatefulFiltersComponent extends React.Component<StatefulFiltersPro
       return (
         <Select
           id="filter_select_value"
-          selected={FilterSelected.getSelected().filters.map(filter => filter.value)}
+          selected={(currentFilterType.useOptionIds
+            ? this.state.activeFilters.filters.filter(filter => filter.category === currentFilterType.category)
+            : FilterSelected.getSelected().filters
+          ).map(filter => filter.value)}
           onSelect={(_event, value) => {
             this.filterValueSelected(value);
             this.updateCurrentValue(value as string);
@@ -716,7 +720,7 @@ export class StatefulFiltersComponent extends React.Component<StatefulFiltersPro
             {hasActiveFilters && (
               <ToolbarGroup>
                 <ToolbarItem>
-                  <div className={paddingStyle}>Label Operation</div>
+                  <div className={paddingStyle}>{t('Label Operation')}</div>
                   <Select
                     id="filter_select_value"
                     onSelect={(_event, value) => {
@@ -767,16 +771,27 @@ export class StatefulFiltersComponent extends React.Component<StatefulFiltersPro
                       const filtersForCategory = activeFilters.filters.filter(af => af.category === ft.category);
                       if (filtersForCategory.length === 0) return null;
                       return (
-                        <LabelGroup key={ft.category} categoryName={t(ft.category)}>
-                          {filtersForCategory.map(af => (
-                            <Label
-                              key={af.value}
-                              onClose={() => this.removeFilter(ft.category, af.value)}
-                              closeBtnProps={{ 'aria-label': `Close ${af.value}` }}
-                            >
-                              {t(af.value)}
-                            </Label>
-                          ))}
+                        <LabelGroup
+                          categoryName={t(ft.category)}
+                          collapsedText={t('${remaining} more')}
+                          expandedText={t('Show less')}
+                          key={ft.category}
+                        >
+                          {filtersForCategory.map(af => {
+                            const option = ft.useOptionIds
+                              ? ft.filterValues.find(value => value.id === af.value)
+                              : undefined;
+                            const label = t(option?.title ?? af.value);
+                            return (
+                              <Label
+                                key={af.value}
+                                onClose={() => this.removeFilter(ft.category, af.value)}
+                                closeBtnProps={{ 'aria-label': t('Close {{value}}', { value: label }) }}
+                              >
+                                {label}
+                              </Label>
+                            );
+                          })}
                         </LabelGroup>
                       );
                     })}
@@ -802,13 +817,7 @@ export class StatefulFiltersComponent extends React.Component<StatefulFiltersPro
         return ft.loader().then(values => {
           ft.filterValues = values;
 
-          return {
-            category: ft.category,
-            placeholder: ft.placeholder,
-            filterType: ft.filterType,
-            action: ft.action,
-            filterValues: ft.filterValues
-          };
+          return { ...ft, filterValues: values };
         });
       } else {
         return Promise.resolve(ft);
