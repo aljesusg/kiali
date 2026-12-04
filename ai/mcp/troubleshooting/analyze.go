@@ -1,6 +1,7 @@
 package troubleshooting
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -68,8 +69,10 @@ type trafficEdgeInput struct {
 	Protocol        string
 	ResponseTimeMs  int
 	Source          string
+	SourceCluster   string
 	SourceNamespace string
 	Target          string
+	TargetCluster   string
 	TargetNamespace string
 	Throughput      string
 }
@@ -1484,6 +1487,10 @@ func fetchTrafficGraphEdges(ctx context.Context, ki *mcputil.KialiInterface, gra
 		return nil, errors
 	}
 
+	return trafficEdgesFromGraph(cfg), errors
+}
+
+func trafficEdgesFromGraph(cfg graphCommon.Config) []trafficEdgeInput {
 	nodeIndex := make(map[string]*graphCommon.NodeData, len(cfg.Elements.Nodes))
 	for _, nw := range cfg.Elements.Nodes {
 		if nw.Data != nil {
@@ -1491,7 +1498,7 @@ func fetchTrafficGraphEdges(ctx context.Context, ki *mcputil.KialiInterface, gra
 		}
 	}
 
-	edges = make([]trafficEdgeInput, 0, len(cfg.Elements.Edges))
+	edges := make([]trafficEdgeInput, 0, len(cfg.Elements.Edges))
 	for _, ew := range cfg.Elements.Edges {
 		e := ew.Data
 		if e == nil {
@@ -1501,12 +1508,12 @@ func fetchTrafficGraphEdges(ctx context.Context, ki *mcputil.KialiInterface, gra
 		dstNode := nodeIndex[e.Target]
 		sourceName := graphNodeLabel(srcNode, e.Source)
 		targetName := graphNodeLabel(dstNode, e.Target)
-		var srcNS, dstNS string
+		var srcCluster, srcNS, dstCluster, dstNS string
 		if srcNode != nil {
-			srcNS = srcNode.Namespace
+			srcCluster, srcNS = srcNode.Cluster, srcNode.Namespace
 		}
 		if dstNode != nil {
-			dstNS = dstNode.Namespace
+			dstCluster, dstNS = dstNode.Cluster, dstNode.Namespace
 		}
 		responseTime := 0
 		if e.ResponseTime != "" {
@@ -1520,13 +1527,15 @@ func fetchTrafficGraphEdges(ctx context.Context, ki *mcputil.KialiInterface, gra
 			Protocol:        e.Traffic.Protocol,
 			ResponseTimeMs:  responseTime,
 			Source:          sourceName,
+			SourceCluster:   srcCluster,
 			SourceNamespace: srcNS,
 			Target:          targetName,
+			TargetCluster:   dstCluster,
 			TargetNamespace: dstNS,
 			Throughput:      e.Throughput,
 		})
 	}
-	return edges, errors
+	return edges
 }
 
 func graphNodeLabel(n *graphCommon.NodeData, fallback string) string {
@@ -1565,10 +1574,9 @@ func problemsFromTrafficGraph(scopeLabel string, graphResp get_mesh_traffic_grap
 }
 
 func problemsFromTrafficEdges(scopeLabel, cluster string, multiCluster bool, edges []trafficEdgeInput, errs map[string]string) (trafficProblems, plaintextProblems, promScrapeProblems []Problem) {
-	clusterID := idCluster(multiCluster, cluster)
 	if errMsg, ok := errs["health"]; ok && strings.TrimSpace(errMsg) != "" {
 		p := newProblemWithSeverity(
-			prometheusHealthID(clusterID),
+			prometheusHealthID(idCluster(multiCluster, cluster)),
 			CategoryObservabilityStack,
 			RuleObservabilityPromHealth,
 			"Prometheus health query failed",
@@ -1586,29 +1594,45 @@ func problemsFromTrafficEdges(scopeLabel, cluster string, multiCluster bool, edg
 		promScrapeProblems = append(promScrapeProblems, p)
 	}
 
-	seenEdge := make(map[string]bool)
+	seenEdge := make(map[[6]string]bool)
 	for _, edge := range edges {
 		if edge.Source == "" || edge.Target == "" {
 			continue
 		}
-		edgeKey := edge.SourceNamespace + "/" + edge.Source + "->" + edge.TargetNamespace + "/" + edge.Target
+		sourceCluster, targetCluster := edge.SourceCluster, edge.TargetCluster
+		if !graph.IsOK(sourceCluster) {
+			sourceCluster = ""
+		}
+		if !graph.IsOK(targetCluster) {
+			targetCluster = ""
+		}
+		edgeKey := [6]string{
+			sourceCluster, edge.SourceNamespace, edge.Source,
+			targetCluster, edge.TargetNamespace, edge.Target,
+		}
 		if seenEdge[edgeKey] {
 			continue
 		}
 		seenEdge[edgeKey] = true
-		edgeTarget := fmt.Sprintf("%s → %s", edge.Source, edge.Target)
+		sourceLabel, targetLabel := edge.Source, edge.Target
+		if edge.SourceNamespace != edge.TargetNamespace && graph.IsOK(edge.SourceNamespace) && graph.IsOK(edge.TargetNamespace) {
+			sourceLabel = edge.SourceNamespace + "/" + sourceLabel
+			targetLabel = edge.TargetNamespace + "/" + targetLabel
+		}
+		edgeTarget := fmt.Sprintf("%s → %s", sourceLabel, targetLabel)
+		edgeCluster := cmp.Or(sourceCluster, targetCluster, cluster)
 		edgeNS := edge.SourceNamespace
-		if edgeNS == "" {
+		if edgeNS == "" || (sourceCluster == "" && targetCluster != "") {
 			edgeNS = edge.TargetNamespace
 		}
-		edgeScope := scopeLabel
-		if edgeScope == "" || edgeScope == "mesh" {
-			if edgeNS != "" {
-				edgeScope = edgeNS
-			} else {
-				edgeScope = "mesh"
-			}
+		clusterID := idCluster(multiCluster, edgeCluster)
+		var targetClusterID, promptContext string
+		if sourceCluster != "" && targetCluster != "" && sourceCluster != targetCluster {
+			targetClusterID = idCluster(multiCluster, targetCluster)
+			promptContext = fmt.Sprintf("Traffic goes from cluster %q to cluster %q. ", sourceCluster, targetCluster)
+			edgeTarget = fmt.Sprintf("%s (cluster %s) → %s (cluster %s)", sourceLabel, sourceCluster, targetLabel, targetCluster)
 		}
+		edgeScope := cmp.Or(edge.SourceNamespace, edgeNS, scopeLabel, "mesh")
 		edgeRes := &ResourceRef{
 			Kind:      "TrafficEdge",
 			Name:      edgeTarget,
@@ -1619,7 +1643,7 @@ func problemsFromTrafficEdges(scopeLabel, cluster string, multiCluster bool, edg
 		// 1. BlackHoleCluster / PassthroughCluster egress calls
 		if strings.EqualFold(edge.Target, "BlackHoleCluster") {
 			p := newProblemWithSeverity(
-				trafficEgressID(clusterID, edgeScope, edge.Source, "BlackHoleCluster"),
+				trafficEgressID(clusterID, edgeScope, edge.Source, "BlackHoleCluster", targetClusterID, edge.TargetNamespace),
 				CategoryTraffic,
 				RuleTrafficBlackHole,
 				"Outbound traffic blocked by BlackHoleCluster",
@@ -1628,10 +1652,10 @@ func problemsFromTrafficEdges(scopeLabel, cluster string, multiCluster bool, edg
 				fmt.Sprintf("Traffic from %q is targeting BlackHoleCluster (unregistered external host while outbound traffic policy is REGISTRY_ONLY). Define a ServiceEntry to allow this traffic.", edge.Source),
 				SeverityCritical,
 			)
-			p.Cluster = cluster
+			p.Cluster = edgeCluster
 			p.Namespace = edgeNS
 			p.Resource = edgeRes
-			p.SuggestedPrompt = fmt.Sprintf(
+			p.SuggestedPrompt = promptContext + fmt.Sprintf(
 				"Analyze why %q is sending traffic to BlackHoleCluster. Use get_mesh_traffic_graph and get_logs (for %q) to identify the target external hostname and create the required ServiceEntry.",
 				edge.Source, edge.Source,
 			)
@@ -1640,7 +1664,7 @@ func problemsFromTrafficEdges(scopeLabel, cluster string, multiCluster bool, edg
 		}
 		if strings.EqualFold(edge.Target, "PassthroughCluster") {
 			p := newProblemWithSeverity(
-				trafficEgressID(clusterID, edgeScope, edge.Source, "PassthroughCluster"),
+				trafficEgressID(clusterID, edgeScope, edge.Source, "PassthroughCluster", targetClusterID, edge.TargetNamespace),
 				CategoryTraffic,
 				RuleTrafficPassthrough,
 				"Unregistered outbound traffic (PassthroughCluster)",
@@ -1649,10 +1673,10 @@ func problemsFromTrafficEdges(scopeLabel, cluster string, multiCluster bool, edg
 				fmt.Sprintf("Traffic from %q is routed through PassthroughCluster without a matching ServiceEntry. Register a ServiceEntry to apply Istio policies and telemetry.", edge.Source),
 				SeverityWarning,
 			)
-			p.Cluster = cluster
+			p.Cluster = edgeCluster
 			p.Namespace = edgeNS
 			p.Resource = edgeRes
-			p.SuggestedPrompt = fmt.Sprintf(
+			p.SuggestedPrompt = promptContext + fmt.Sprintf(
 				"Analyze outbound traffic from %q to PassthroughCluster. Explain how to identify the external host and register a ServiceEntry.",
 				edge.Source,
 			)
@@ -1667,7 +1691,7 @@ func problemsFromTrafficEdges(scopeLabel, cluster string, multiCluster bool, edg
 				proto = "Traffic"
 			}
 			p := newProblemWithSeverity(
-				trafficEdgeID(clusterID, edgeScope, edge.Source, edge.Target),
+				trafficEdgeID(clusterID, edgeScope, edge.Source, edge.Target, targetClusterID, edge.TargetNamespace),
 				CategoryTraffic,
 				RuleTrafficEdgeUnhealthy,
 				fmt.Sprintf("%s traffic is %s", proto, edge.Health),
@@ -1676,7 +1700,7 @@ func problemsFromTrafficEdges(scopeLabel, cluster string, multiCluster bool, edg
 				fmt.Sprintf("Traffic edge %s (%s) is reporting %s status (response time: %d ms, throughput: %s).", edgeTarget, proto, edge.Health, edge.ResponseTimeMs, edge.Throughput),
 				severityForHealth(edge.Health),
 			)
-			p.Cluster = cluster
+			p.Cluster = edgeCluster
 			p.Namespace = edgeNS
 			p.Resource = edgeRes
 			p.SuggestedPrompt = fmt.Sprintf(
@@ -1687,7 +1711,7 @@ func problemsFromTrafficEdges(scopeLabel, cluster string, multiCluster bool, edg
 		} else if edge.ResponseTimeMs >= highLatencyThresholdMs {
 			// 3. High latency spike on otherwise healthy edge
 			p := newProblemWithSeverity(
-				trafficLatencyID(clusterID, edgeScope, edge.Source, edge.Target),
+				trafficLatencyID(clusterID, edgeScope, edge.Source, edge.Target, targetClusterID, edge.TargetNamespace),
 				CategoryTraffic,
 				RuleTrafficHighLatency,
 				"High response latency",
@@ -1696,7 +1720,7 @@ func problemsFromTrafficEdges(scopeLabel, cluster string, multiCluster bool, edg
 				fmt.Sprintf("Traffic on edge %s has high response time (%d ms).", edgeTarget, edge.ResponseTimeMs),
 				SeverityWarning,
 			)
-			p.Cluster = cluster
+			p.Cluster = edgeCluster
 			p.Namespace = edgeNS
 			p.Resource = edgeRes
 			p.SuggestedPrompt = fmt.Sprintf(
@@ -1709,16 +1733,16 @@ func problemsFromTrafficEdges(scopeLabel, cluster string, multiCluster bool, edg
 		// 4. Plaintext traffic between internal mesh nodes
 		if !edge.MTLS && !strings.EqualFold(edge.Source, "unknown") && !strings.EqualFold(edge.Target, "unknown") {
 			p := newProblemWithSeverity(
-				securityPlaintextEdgeID(clusterID, edgeScope, edge.Source, edge.Target),
+				securityPlaintextEdgeID(clusterID, edgeScope, edge.Source, edge.Target, targetClusterID, edge.TargetNamespace),
 				CategorySecurity,
 				RuleSecurityPlaintextEdge,
 				"Plaintext traffic detected",
 				edgeTarget,
 				"plaintext traffic detected (mTLS disabled)",
-				fmt.Sprintf("Traffic between %q and %q is not encrypted with mTLS. Check PeerAuthentication, DestinationRule TLS mode, or missing sidecars.", edge.Source, edge.Target),
+				fmt.Sprintf("Traffic between %q and %q is not encrypted with mTLS. Check PeerAuthentication, DestinationRule TLS mode, or missing sidecars.", sourceLabel, targetLabel),
 				SeverityWarning,
 			)
-			p.Cluster = cluster
+			p.Cluster = edgeCluster
 			p.Namespace = edgeNS
 			p.Resource = edgeRes
 			p.SuggestedPrompt = fmt.Sprintf(
